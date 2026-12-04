@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound Board</title>
+<style>
+  :root {
+    --bg: #0c0e13;
+    --panel: #15171e;
+    --panel-2: #1c1f28;
+    --edge: #2a2e3a;
+    --text: #c9ccd6;
+    --dim: #6b7080;
+    --accent: #a66bff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: radial-gradient(circle at 50% 0%, #171b26, var(--bg) 70%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  button { font: inherit; color: inherit; }
+
+  .board {
+    width: min(100%, 1000px);
+    padding: clamp(16px, 4vw, 40px);
+    border-radius: 28px;
+    border: 1px solid var(--edge);
+    background: linear-gradient(180deg, #1a1d25, #121419);
+    box-shadow: 0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.04);
+    display: grid;
+    gap: clamp(14px, 2.5vw, 28px);
+  }
+
+  /* Header */
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: clamp(14px, 3vw, 28px); }
+  .logo { width: clamp(44px, 7vw, 72px); height: auto; aspect-ratio: 1; color: var(--accent);
+    filter: drop-shadow(0 0 8px rgba(166,107,255,.7)); flex: none; }
+  .title { margin: 0; font-weight: 500; font-size: clamp(18px, 2.6vw, 26px); letter-spacing: .32em; color: #dfe1e8; }
+  .subtitle { margin: 6px 0 0; font-size: clamp(11px, 1.4vw, 13px); letter-spacing: .3em; color: var(--dim); }
+
+  /* Volume knob */
+  .knob-wrap { display: grid; justify-items: center; gap: 4px; }
+  .knob {
+    position: relative; width: clamp(84px, 12vw, 116px); aspect-ratio: 1; border-radius: 50%;
+    cursor: ns-resize; touch-action: none; outline: none;
+  }
+  .knob:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  .knob svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .knob .cap {
+    position: absolute; inset: 16%; border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #2a2d36, #0d0e12 75%);
+    box-shadow: 0 8px 18px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .knob .needle {
+    position: absolute; left: 50%; top: 8%; width: 3px; height: 18%; margin-left: -1.5px;
+    border-radius: 2px; background: #e6e8ee; transform-origin: 50% 233%;
+  }
+  .label { font-size: 13px; letter-spacing: .2em; color: var(--dim); }
+
+  /* Pads */
+  .pads { display: grid; grid-template-columns: repeat(8, 1fr); gap: clamp(8px, 1.8vw, 18px); }
+  .pad {
+    --c: #888;
+    position: relative;
+    aspect-ratio: 1.15 / 1;
+    border-radius: clamp(10px, 1.8vw, 18px);
+    border: 1.5px solid color-mix(in srgb, var(--c) 65%, white);
+    background: radial-gradient(120% 100% at 50% 35%,
+      color-mix(in srgb, var(--c) 72%, white) 0%,
+      var(--c) 60%,
+      color-mix(in srgb, var(--c) 80%, black) 100%);
+    box-shadow: 0 0 18px color-mix(in srgb, var(--c) 40%, transparent), inset 0 1px 0 rgba(255,255,255,.35);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: filter .15s, box-shadow .15s, transform .08s;
+    padding: 0;
+  }
+  .pad:hover { filter: brightness(1.08); }
+  .pad:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .pad.playing {
+    filter: brightness(1.22) saturate(1.1);
+    box-shadow: 0 0 36px color-mix(in srgb, var(--c) 75%, transparent), inset 0 0 24px rgba(255,255,255,.35);
+  }
+  .pad.hit { animation: hit .18s ease-out; }
+  @keyframes hit { 0% { transform: scale(.94); } 100% { transform: scale(1); } }
+  .pad .name, .pad .key { position: absolute; color: rgba(0,0,0,.6); font-weight: 600; pointer-events: none; }
+  .pad .name { left: 10px; bottom: 8px; font-size: clamp(11px, 1.5vw, 14px); }
+  .pad .key { right: 9px; top: 7px; font-size: clamp(10px, 1.2vw, 12px); text-transform: uppercase; opacity: .7; }
+
+  /* Effects: hold to apply */
+  .fx { display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(8px, 1.5vw, 14px); }
+  .fx-btn {
+    position: relative; padding: 14px 8px; border-radius: 12px; border: 1px solid var(--edge);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    box-shadow: 0 6px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.04);
+    font-size: clamp(11px, 1.4vw, 14px); letter-spacing: .1em; text-transform: uppercase;
+    cursor: pointer; touch-action: none; transition: background .1s, box-shadow .1s, color .1s;
+  }
+  .fx-btn:hover { border-color: #3a3f4d; }
+  .fx-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fx-btn.on {
+    color: #fff; background: #241a3d; border-color: #b08cff;
+    box-shadow: 0 0 18px rgba(166,107,255,.6), inset 0 0 14px rgba(166,107,255,.35);
+  }
+  .fx-btn .key { position: absolute; right: 7px; top: 5px; font-size: 10px; color: var(--dim); letter-spacing: 0; }
+
+  /* Footer: stop + waveform */
+  .foot { display: flex; align-items: stretch; gap: clamp(12px, 2.5vw, 24px); }
+  .stop {
+    display: grid; place-items: center; align-content: center; gap: 6px; flex: none;
+    width: clamp(80px, 12vw, 112px); border-radius: 14px; border: 1px solid var(--edge);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    box-shadow: 0 6px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.04);
+    font-size: 13px; letter-spacing: .14em; cursor: pointer;
+  }
+  .stop:hover { border-color: #3a3f4d; }
+  .stop:active { transform: translateY(1px); }
+  .stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stop svg { width: 26px; height: 26px; color: #b7bac5; }
+  .wave {
+    flex: 1; min-width: 0; height: 90px; border-radius: 16px; border: 1px solid var(--edge);
+    background: var(--panel); box-shadow: inset 0 2px 8px rgba(0,0,0,.5);
+  }
+  .wave canvas { width: 100%; height: 100%; display: block; }
+
+  @media (max-width: 560px) {
+    .pads { grid-template-columns: repeat(4, 1fr); }
+    .pad .key { display: none; }
+    .wave { height: 64px; }
+  }
+</style>
+</head>
+<body>
+<main class="board">
+  <header class="head">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+        <path d="M6 20v8M12 15v18M18 18v12M24 6v36M30 13v22M36 18v12M42 21v6"/>
+      </svg>
+      <div>
+        <h1 class="title">SOUND BOARD</h1>
+        <p class="subtitle">PLAY · MIX · CREATE</p>
+      </div>
+    </div>
+    <div class="knob-wrap">
+      <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100">
+        <svg viewBox="0 0 124 124" aria-hidden="true">
+          <defs>
+            <linearGradient id="arcGrad" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0" stop-color="#a66bff"/>
+              <stop offset="1" stop-color="#5b8cff"/>
+            </linearGradient>
+          </defs>
+          <circle id="knobTrack" cx="62" cy="62" r="56" fill="none" stroke="#23262f" stroke-width="7" stroke-linecap="round" transform="rotate(135 62 62)"/>
+          <circle id="knobArc" cx="62" cy="62" r="56" fill="none" stroke="url(#arcGrad)" stroke-width="7" stroke-linecap="round" transform="rotate(135 62 62)"/>
+        </svg>
+        <div class="cap"><div class="needle" id="needle"></div></div>
+      </div>
+      <span class="label">VOLUME</span>
+    </div>
+  </header>
+
+  <section class="pads" id="pads" aria-label="Pads"></section>
+
+  <section class="fx" id="fx" aria-label="Effects (hold to apply)"></section>
+
+  <footer class="foot">
+    <button class="stop" id="stopBtn" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg>
+      STOP
+    </button>
+    <div class="wave"><canvas id="wave"></canvas></div>
+  </footer>
+</main>
+
+<script>
+// ---- Sounds ----------------------------------------------------------------
+// One pad per entry, in order (left-to-right, top-to-bottom).
+const SOUNDS = Array.from({ length: 32 }, (_, i) => ({
+  label: `Cut ${i + 1}`,
+  file: `sounds/cut-${String(i + 1).padStart(2, '0')}.wav`,
+}));
+// 8 pads per row, matching 8 keys per keyboard row.
+const KEYS = [...'12345678qwertyuiasdfghjkzxcvbnm,'];
+
+// ---- Audio -----------------------------------------------------------------
+// The context exists from page load so every file decodes up front; browsers
+// keep it suspended until the first press, which resumes it.
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+const master = ctx.createGain();
+master.connect(ctx.destination);
+let volume = 0.8;
+try { volume = Number(localStorage.getItem('soundboard-volume') ?? volume); } catch {}
+master.gain.value = volume;
+
+const buffers = SOUNDS.map(s => fetch(encodeURI(s.file))
+  .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.arrayBuffer(); })
+  .then(data => ctx.decodeAudioData(data)));
+buffers.forEach((p, i) => p.catch(err => console.error(`Cannot load ${SOUNDS[i].file}:`, err.message)));
+
+// ---- Effects ---------------------------------------------------------------
+// Sources feed fxIn, which runs through a fixed series of stages to master.
+// Each stage has a dry and a wet path, so held effects stack.
+//  - insert stage: holding swaps dry for wet.
+//  - send stage: dry stays; holding feeds the effect, so its tail rings on after release.
+// Pitch effects instead change the playing source's rate/detune directly.
+const fxIn = ctx.createGain();
+let fxTail = fxIn;
+
+function stage(build, send = false) {
+  const out = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain();
+  fxTail.connect(dry).connect(out);
+  wet.gain.value = 0;
+  if (send) { fxTail.connect(wet); build(wet, out); }
+  else { build(fxTail, wet); wet.connect(out); }
+  fxTail = out;
+  return on => {
+    const t = ctx.currentTime;
+    wet.gain.setTargetAtTime(on ? 1 : 0, t, 0.015);
+    if (!send) dry.gain.setTargetAtTime(on ? 0 : 1, t, 0.015);
+  };
+}
+
+const node = (type, props = {}) => {
+  const n = ctx[`create${type}`]();
+  for (const [k, v] of Object.entries(props)) {
+    if (n[k] instanceof AudioParam) n[k].value = v; else n[k] = v;
+  }
+  return n;
+};
+const lfo = (freq, depth, type = 'sine') => {
+  const osc = node('Oscillator', { frequency: freq, type }), amp = node('Gain', { gain: depth });
+  osc.connect(amp);
+  osc.start();
+  return amp;
+};
+const shaperCurve = k => Float32Array.from({ length: 1024 }, (_, i) => Math.tanh(k * (i / 511.5 - 1)));
+function impulse(seconds) {
+  const len = Math.floor(ctx.sampleRate * seconds), buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let n = 0; n < len; n++) d[n] = (Math.random() * 2 - 1) * (1 - n / len) ** 3;
+  }
+  return buf;
+}
+
+const wobbleLfo = lfo(6, 350); // cents, connected to the playing source's detune
+const EFFECTS = [
+  { name: 'Chipmunk', key: '9', rate: 1.75 },
+  { name: 'Demon', key: '0', rate: 0.6 },
+  { name: 'Wobble', key: '-', wobble: true },
+  { name: 'Robot', key: '=', set: stage((i, o) => {
+      const ring = node('Gain', { gain: 0 });
+      lfo(55, 1.6).connect(ring.gain);
+      i.connect(ring).connect(o);
+    }) },
+  { name: 'Stutter', key: 'o', set: stage((i, o) => {
+      const gate = node('Gain', { gain: 0.5 });
+      lfo(12, 0.5, 'square').connect(gate.gain);
+      i.connect(gate).connect(o);
+    }) },
+  { name: 'Blown Out', key: 'p', set: stage((i, o) => {
+      i.connect(node('WaveShaper', { curve: shaperCurve(30), oversample: '4x' }))
+       .connect(node('Gain', { gain: 0.35 })).connect(o);
+    }) },
+  { name: 'Telephone', key: '[', set: stage((i, o) => {
+      i.connect(node('BiquadFilter', { type: 'highpass', frequency: 600 }))
+       .connect(node('BiquadFilter', { type: 'lowpass', frequency: 2800 }))
+       .connect(node('WaveShaper', { curve: shaperCurve(4) }))
+       .connect(node('Gain', { gain: 1.6 })).connect(o);
+    }) },
+  { name: 'Underwater', key: ']', set: stage((i, o) => {
+      const lp = node('BiquadFilter', { type: 'lowpass', frequency: 450, Q: 6 });
+      lfo(0.8, 200).connect(lp.frequency);
+      i.connect(lp).connect(o);
+    }) },
+  { name: 'Echo', key: 'l', set: stage((i, o) => {
+      const delay = node('Delay', { delayTime: 0.28 }), fb = node('Gain', { gain: 0.55 });
+      i.connect(delay).connect(o);
+      delay.connect(fb).connect(delay);
+    }, true) },
+  { name: 'Cathedral', key: ';', set: stage((i, o) => {
+      i.connect(node('Convolver', { buffer: impulse(3.5) })).connect(node('Gain', { gain: 1.3 })).connect(o);
+    }, true) },
+];
+fxTail.connect(master);
+
+const held = EFFECTS.map(() => new Set()); // who is holding each effect: 'key' and/or pointer ids
+const isOn = fx => held[EFFECTS.indexOf(fx)].size > 0;
+
+function hold(fxIndex, who, down) {
+  const fx = EFFECTS[fxIndex], wasOn = isOn(fx);
+  held[fxIndex][down ? 'add' : 'delete'](who);
+  if (isOn(fx) === wasOn) return;
+  fxEls[fxIndex].classList.toggle('on', !wasOn);
+  if (fx.set) fx.set(!wasOn);
+  else applySourceFx();
+}
+
+// Pitch/speed effects live on the source node, so re-apply them to each new sound.
+function applySourceFx() {
+  if (!current) return;
+  const now = ctx.currentTime;
+  const rate = EFFECTS.filter(fx => fx.rate && isOn(fx)).reduce((r, fx) => r * fx.rate, 1);
+  current.pos += (now - current.t) * current.rate; // track position for the waveform
+  current.t = now;
+  current.rate = rate;
+  current.src.playbackRate.setTargetAtTime(rate, now, 0.02);
+  const wobble = EFFECTS.some(fx => fx.wobble && isOn(fx));
+  if (wobble && !current.wobble) wobbleLfo.connect(current.src.detune);
+  if (!wobble && current.wobble) wobbleLfo.disconnect(current.src.detune);
+  current.wobble = wobble;
+}
+
+function releaseAll() {
+  held.forEach((set, i) => [...set].forEach(who => hold(i, who, false)));
+}
+
+let current = null; // { pad, src, pos, t, rate, wobble } — only one sound plays at a time
+let pressId = 0;    // guards against an older press finishing its await after a newer one
+
+function finish() {
+  if (current.wobble) wobbleLfo.disconnect(current.src.detune);
+  padEls[current.pad].classList.remove('playing');
+  current = null;
+}
+
+function stop() {
+  if (!current) return;
+  current.src.onended = null;
+  current.src.stop();
+  finish();
+}
+
+async function play(i) {
+  if (ctx.state === 'suspended') ctx.resume();
+  const id = ++pressId;
+  stop();
+  flash(i);
+  let buf;
+  try { buf = await buffers[i]; } catch { return; }
+  if (id !== pressId) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(fxIn);
+  src.onended = () => { if (current?.src === src) finish(); };
+  src.start();
+  current = { pad: i, src, pos: 0, t: ctx.currentTime, rate: 1, wobble: false };
+  applySourceFx();
+  padEls[i].classList.add('playing');
+  showWave(buf);
+}
+
+function setVolume(v) {
+  volume = Math.min(1, Math.max(0, v));
+  master.gain.setTargetAtTime(volume, ctx.currentTime, 0.01);
+  renderKnob();
+  try { localStorage.setItem('soundboard-volume', volume); } catch {}
+}
+
+// ---- Pads ------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const padEls = SOUNDS.map((s, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'pad';
+  b.style.setProperty('--c', `hsl(${(330 + i * 11) % 360} 95% 60%)`);
+  b.innerHTML = `<span class="key">${KEYS[i]}</span><span class="name">${s.label}</span>`;
+  b.setAttribute('aria-label', `${s.label} (key ${KEYS[i].toUpperCase()})`);
+  b.addEventListener('pointerdown', e => { if (e.button === 0) play(i); });
+  b.addEventListener('click', e => { if (e.detail === 0) play(i); }); // keyboard activation
+  $('pads').append(b);
+  return b;
+});
+
+function flash(i) {
+  const p = padEls[i];
+  p.classList.remove('hit');
+  void p.offsetWidth; // restart animation
+  p.classList.add('hit');
+}
+
+const fxEls = EFFECTS.map((fx, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'fx-btn';
+  b.innerHTML = `<span class="key">${fx.key}</span>${fx.name}`;
+  b.setAttribute('aria-label', `${fx.name} effect, hold (key ${fx.key})`);
+  b.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    b.setPointerCapture(e.pointerId);
+    hold(i, e.pointerId, true);
+  });
+  const up = e => hold(i, e.pointerId, false);
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+  b.addEventListener('lostpointercapture', up);
+  b.addEventListener('contextmenu', e => e.preventDefault()); // long-press on touch
+  $('fx').append(b);
+  return b;
+});
+
+$('stopBtn').addEventListener('click', stop);
+
+const fxKey = e => EFFECTS.findIndex(fx => fx.key === e.key.toLowerCase());
+document.addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') { stop(); return; }
+  const f = fxKey(e);
+  if (f >= 0) { e.preventDefault(); hold(f, 'key', true); return; }
+  const i = KEYS.indexOf(e.key.toLowerCase());
+  if (i >= 0) { e.preventDefault(); play(i); }
+});
+document.addEventListener('keyup', e => {
+  const f = fxKey(e);
+  if (f >= 0) hold(f, 'key', false);
+});
+window.addEventListener('blur', releaseAll); // keyup is lost when the window loses focus
+
+// ---- Volume knob: 270° arc; drag vertically, scroll, or arrow keys ----------
+const knob = $('knob');
+const ARC = 2 * Math.PI * 56, SWEEP = ARC * 0.75;
+$('knobTrack').setAttribute('stroke-dasharray', `${SWEEP} ${ARC}`);
+function renderKnob() {
+  $('knobArc').setAttribute('stroke-dasharray', `${SWEEP * volume} ${ARC}`);
+  $('needle').style.transform = `rotate(${-135 + 270 * volume}deg)`;
+  knob.setAttribute('aria-valuenow', Math.round(volume * 100));
+}
+let drag = null;
+knob.addEventListener('pointerdown', e => { knob.setPointerCapture(e.pointerId); drag = { y: e.clientY, v: volume }; });
+knob.addEventListener('pointermove', e => { if (drag) setVolume(drag.v + (drag.y - e.clientY) / 150); });
+knob.addEventListener('pointerup', () => { drag = null; });
+knob.addEventListener('pointercancel', () => { drag = null; });
+knob.addEventListener('wheel', e => { e.preventDefault(); setVolume(volume - e.deltaY / 1000); }, { passive: false });
+knob.addEventListener('keydown', e => {
+  const step = { ArrowUp: .05, ArrowRight: .05, ArrowDown: -.05, ArrowLeft: -.05 }[e.key];
+  if (step) { e.preventDefault(); e.stopPropagation(); setVolume(volume + step); }
+});
+
+// ---- Waveform --------------------------------------------------------------
+const canvas = $('wave'), g = canvas.getContext('2d');
+const wave = { buf: null, peaks: null, bars: 0, raf: 0 };
+
+function showWave(buf) {
+  wave.buf = buf;
+  wave.peaks = null;
+  cancelAnimationFrame(wave.raf);
+  drawWave();
+}
+
+function computePeaks(buf, bars) {
+  const data = buf.getChannelData(0), size = Math.floor(data.length / bars) || 1, out = new Float32Array(bars);
+  let max = 0;
+  for (let b = 0; b < bars; b++) {
+    let peak = 0;
+    for (let n = b * size, end = Math.min(data.length, n + size); n < end; n++) {
+      const a = Math.abs(data[n]);
+      if (a > peak) peak = a;
+    }
+    out[b] = peak;
+    if (peak > max) max = peak;
+  }
+  if (max > 0) for (let b = 0; b < bars; b++) out[b] /= max;
+  return out;
+}
+
+function drawWave() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  g.clearRect(0, 0, W, H);
+
+  const padX = 20 * dpr, step = 5 * dpr, barW = 2 * dpr;
+  const bars = Math.max(1, Math.floor((W - 2 * padX) / step));
+  if (wave.buf && (!wave.peaks || wave.bars !== bars)) {
+    wave.peaks = computePeaks(wave.buf, bars);
+    wave.bars = bars;
+  }
+  const playing = wave.buf && current;
+  const pos = playing ? current.pos + (ctx.currentTime - current.t) * current.rate : 0;
+  const progress = playing ? Math.min(1, pos / wave.buf.duration) : 1;
+  const mid = H / 2;
+
+  for (let b = 0; b < bars; b++) {
+    const amp = wave.peaks ? wave.peaks[b] : 0;
+    const h = Math.max(2 * dpr, amp * (H - 24 * dpr));
+    g.fillStyle = wave.buf && b / bars <= progress ? '#6f8cff' : '#3a4470';
+    g.fillRect(padX + b * step, mid - h / 2, barW, h);
+  }
+
+  if (playing && progress < 1) {
+    const x = padX + progress * (W - 2 * padX);
+    g.shadowColor = '#6fe3ff';
+    g.shadowBlur = 10 * dpr;
+    g.fillStyle = '#6fe3ff';
+    g.fillRect(x - dpr, 10 * dpr, 2 * dpr, H - 20 * dpr);
+    g.shadowBlur = 0;
+    wave.raf = requestAnimationFrame(drawWave);
+  }
+}
+window.addEventListener('resize', drawWave);
+
+renderKnob();
+drawWave();
+</script>
+</body>
+</html>
